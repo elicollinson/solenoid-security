@@ -16,3 +16,5 @@ export { PERMISSION_MODES, DEFAULT_PERMISSION_MODE, capabilityFor, resolvePermis
 export type { PermissionMode, PermissionRules, PermissionScope, ResolvedPermission, ScopedPermissionInput, PermissionStore, WithPermissionsOptions } from "./permissions.js";
 export { ApprovalError, AlreadySettledError, ApprovalNotFoundError, ApprovalDigestMismatchError, computeArgsDigest, InMemoryApprovalStore, ApprovalBroker, declineUnattended } from "./approvals.js";
 export type { ApprovalOutcome, ApprovalStatus, ApprovalChoiceStance, ApprovalFact, ApprovalChoiceSpec, ApprovalChoice, ApprovalExecutionOutcome, ApprovalRecord, ApprovalErrorCode, CreateApprovalInput, SettleApprovalInput, ApprovalStore, BlockingAskOptions, BlockingAskResult, DeferAskOptions, DeferAskResult, AnswerChoiceOptions, AnswerChoiceResult, RecheckToolDescriptor, RecheckAndAuthorizeInput, RecheckAndAuthorizeResult, ApprovalBrokerOptions } from "./approvals.js";
+export { capabilityCeiling, decideUnattendedWrite, unattendedRefusalMessage, withUnattendedPermissions } from "./unattended.js";
+export type { UnattendedDecision, UnattendedPermissionsOptions, UnattendedRefusal } from "./unattended.js";

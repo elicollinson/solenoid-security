@@ -340,6 +340,31 @@ await withToolGate(async (request) => {
 
 The initial gate matches Solenoid Assistant's `read` / `write` distinction. Hosts should classify by actual side effect: a tool that changes state, including an audit record, is a write. Future policy layers can add destination, resource, and data sensitivity checks.
 
+### Unattended runs
+
+A run nobody is watching cannot be asked about each write, so two things have to agree before one happens: the skill declares the writes it may attempt, and a person grants or denies each. `withUnattendedPermissions` puts that table in front of the host's asker.
+
+| Situation | Result |
+|---|---|
+| Capability not declared by the skill | Refused; the model is told and carries on |
+| Declared, granted `allow` | Runs |
+| Declared, granted `deny` | Refused |
+| Declared, no answer yet | Goes to `ask`, which should pause the run |
+
+```ts
+import { withUnattendedPermissions } from "@elicollinson/solenoid-security";
+
+const gate = withUnattendedPermissions(
+  {
+    declared: skill.capabilities,                       // e.g. ["collections.write"]
+    grant: (capability) => grants.lookup(run, capability), // "allow" | "deny" | undefined
+  },
+  (request) => pauseRun(request),                       // the host's asker
+);
+```
+
+`declared` and `grant` are read at each write, so an answer given while a run is going applies to its next one. A grant for a capability the skill did not declare is never read: a grant cannot widen what a skill said it would do, and `capabilityCeiling` applies the same limit to a set of grants. Reads are never gated.
+
 ### Install and develop
 
 This package is ESM and ships compiled JavaScript plus TypeScript declarations for Node 20+ and Bun. It does not expose a Zod type in its public API; applications may use Zod 4 for their own tool argument validation.

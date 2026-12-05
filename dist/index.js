@@ -7,3 +7,4 @@ export { actionFor, DEFAULT_ORIGIN, ORIGIN_ACTION } from "./trust.js";
 export { authorizeTool, currentToolGate, withToolGate, currentConsent, withConsent } from "./toolGate.js";
 export { PERMISSION_MODES, DEFAULT_PERMISSION_MODE, capabilityFor, resolvePermission, resolveScopedPermission, withPermissions } from "./permissions.js";
 export { ApprovalError, AlreadySettledError, ApprovalNotFoundError, ApprovalDigestMismatchError, computeArgsDigest, InMemoryApprovalStore, ApprovalBroker, declineUnattended } from "./approvals.js";
+export { capabilityCeiling, decideUnattendedWrite, unattendedRefusalMessage, withUnattendedPermissions } from "./unattended.js";

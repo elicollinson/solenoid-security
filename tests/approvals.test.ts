@@ -842,6 +842,28 @@ describe("unattended ask strategies", () => {
   });
 
   describe("recheckAndAuthorize", () => {
+    test("refuses a blocking approval: its waiting caller runs the tool, so the broker must not", async () => {
+      const store = new InMemoryApprovalStore();
+      const broker = new ApprovalBroker({ store });
+      const { opened, result } = openBlocking(broker, { request: makeRequest() });
+      const record = await opened;
+      let executions = 0;
+
+      await expect(
+        broker.recheckAndAuthorize({
+          choiceId: findChoice(record, true).id,
+          resolvePermission: () => "allow",
+          resolveTool: () => ({ name: "calendar_create", execute: () => executions++ }),
+        }),
+      ).rejects.toMatchObject({ code: "NOT_WAITING" });
+      expect(executions).toBe(0);
+      expect(store.get(record.id)?.status).toBe("open");
+
+      // Still answerable the right way.
+      await broker.answerChoice({ choiceId: findChoice(record, true).id });
+      expect((await result).verdict).toEqual({ allow: true });
+    });
+
     test("approving choice validates args, executes tool once, records ok execution, and fires hooks", async () => {
       for (const liveMode of ["ask", "allow"] as const satisfies readonly PermissionMode[]) {
         const store = new InMemoryApprovalStore();

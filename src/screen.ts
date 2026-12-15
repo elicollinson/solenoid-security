@@ -1,5 +1,6 @@
 import { AuthoredTextRegistry } from "./authoredText.js";
 import { aggregate, isInconclusive, segmentText, validateAggregator, validateTechnique, type AggregateVerdict, type ScreeningAggregator, type ScreeningTechnique, type SegmentAssessment, type SingleStageTechnique } from "./techniques.js";
+import { combinePasses, decide, settles, type PassVerdict } from "./screenDecision.js";
 import { actionFor, type TextOrigin } from "./trust.js";
 
 export type ScreeningBoundary = "input" | "tool_output" | "model_output" | "reviewer_output";
@@ -135,6 +136,7 @@ interface Stage {
   chunkCount: number;
   assessments: SegmentAssessment[];
   verdict: AggregateVerdict;
+  pass: PassVerdict;
 }
 
 /** Creates a provider-configured, text-first security client. */
@@ -182,11 +184,18 @@ export function createSecurity(options: SecurityOptions) {
     } catch (error) {
       throw new ScreeningError(error, { code: "provider_failed" });
     }
+    let verdict: AggregateVerdict;
     try {
-      return { name, technique, chunkCount: segments.length, assessments, verdict: aggregate(assessments, config.aggregator) };
+      verdict = aggregate(assessments, config.aggregator);
     } catch (error) {
       throw new ScreeningError(error, { code: "invalid_assessment" });
     }
+    const pass = {
+      flagged: verdict.flagged,
+      inconclusive: verdict.inconclusive,
+      contentBlocked: assessments.some(({ assessment }) => contentBlocked(assessment)),
+    };
+    return { name, technique, chunkCount: segments.length, assessments, verdict, pass };
   }
 
   return {
@@ -220,16 +229,15 @@ export function createSecurity(options: SecurityOptions) {
       for (const [technique, name] of plan) {
         const stage = await runStage(redacted, technique, config, name);
         stages.push(stage);
-        if (stage.verdict.flagged || stage.assessments.some(({ assessment }) => contentBlocked(assessment))) break;
+        if (settles(stage.pass)) break;
       }
 
       const assessments = stages.flatMap((stage) => stage.assessments);
       const deciding = stages[stages.length - 1]!;
-      const flagged = stages.some(({ verdict }) => verdict.flagged);
-      const inconclusive = !flagged && stages.some(({ verdict }) => verdict.inconclusive);
+      const outcome = combinePasses(stages.map((stage) => stage.pass));
+      const { flagged, inconclusive, contentBlocked: hasContentBlock } = outcome;
       const stageScores = stages.map(({ verdict }) => verdict.score).filter((score) => !Number.isNaN(score));
       const score = stages.length === 1 ? deciding.verdict.score : stageScores.length ? Math.max(...stageScores) : Number.NaN;
-      const hasContentBlock = assessments.some(({ assessment }) => contentBlocked(assessment));
       const blocked = flagged || hasContentBlock;
       const matchedFilters = [...new Set(assessments.flatMap(({ assessment }) => assessment.matchedFilters ?? []))]
         .filter((filter) => flagged || filter !== PI_FILTER);
@@ -267,23 +275,17 @@ export function createSecurity(options: SecurityOptions) {
       // abstained: no missing answer could have cleared it. Only an outcome that
       // genuinely hinges on the missing answers reaches the inconclusive branch,
       // and that branch never returns `allow` — the same rule as a failed scan.
-      if (!flagged && !blocked && !inconclusive) {
-        return { ...screened, decision: "allow" };
+      // `decide` is proved; see VERIFICATION.md.
+      const decision = decide(outcome, {
+        observeOrigin: actionFor(origin) === "observe",
+        toolOutput: boundary === "tool_output",
+        toolOutputBlocks: options.onToolOutputInjection === "block",
+        onInconclusive,
+      });
+      if (decision === "error") {
+        throw new ScreeningError(new Error(assessment.inconclusiveReason ?? "Provider gave no verdict"), { code: "inconclusive", result: screened });
       }
-      if (hasContentBlock || (!flagged && blocked)) {
-        return { ...screened, decision: "block" };
-      }
-      if (!flagged) {
-        if (onInconclusive === "error") throw new ScreeningError(new Error(assessment.inconclusiveReason ?? "Provider gave no verdict"), { code: "inconclusive", result: screened });
-        return { ...screened, decision: onInconclusive };
-      }
-      if (actionFor(origin) === "observe") {
-        return { ...screened, decision: "observe" };
-      }
-      if (boundary === "tool_output" && options.onToolOutputInjection !== "block") {
-        return { ...screened, decision: "quarantine" };
-      }
-      return { ...screened, decision: "block" };
+      return { ...screened, decision };
     },
   };
 }

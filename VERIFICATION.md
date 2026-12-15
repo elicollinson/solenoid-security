@@ -55,6 +55,35 @@ Model: `verification/dafny/models/standalone/approvalBroker.dfy` (11 obligations
 
 Mutations: dropping the new mode check, or letting a settled approval be answered again, each fail. Not modelled: choice ids (`findByChoiceId` is taken to return the approval a choice was minted for, as `InMemoryApprovalStore` does) and the digest function.
 
+### `src/screenDecision.ts`: what a screen decides
+
+Proofs: `verification/dafny/src/screenDecision.dfy`, 16 obligations. `screen` (in `screen.ts`) now gets its decision from three small functions there: `settles` (does a cascade stop after this pass), `combinePasses` (the passes that ran, OR-ed), and `decide`. The contracts are written in the TypeScript.
+
+| Result | Says |
+|---|---|
+| `decide` contract | `allow` exactly when no pass flagged, none is inconclusive, and no other content filter matched. A content-filter match is always `block`. An outcome that depends on missing answers gives `onInconclusive` (`error` means throw), never `allow` and never `observe`. A flag gives `observe` for operator and agent text, `quarantine` for tool output unless `onToolOutputInjection` is `block`, and `block` otherwise. |
+| `combinePasses` contract | Flagged if any pass flagged; inconclusive only if none flagged and one was inconclusive. |
+| `AbstentionNeverPasses`, `AllowNeedsEveryPassClean` | Fail-closed, stated over any list of passes. |
+| `MorePassesNeverAllow` | Another pass never turns a refusal into `allow`. |
+| `InconclusiveFirstPassIsNotClearedBySecond` | A clean second pass after an inconclusive first does not allow. |
+| `CascadeKeepsTheFlag`, `CascadeStopOnContentBlockKeepsTheDecision`, `CascadeStopOnFlagKeepsABlock` | What the cascade's early stop preserves. |
+| `CascadeStopOnFlagCanSkipAContentBlock` | What it does not: see "Findings". |
+
+Mutations: checking the flag before the content filter, letting an inconclusive outcome allow, stopping a cascade on an inconclusive pass, and reporting a flagged outcome as inconclusive each fail. `tests/screenDecision.test.ts` checks `decide` against the code it replaced on all 192 combinations of its inputs.
+
+### `src/techniques.ts`: the two-reading rule in `aggregate`
+
+Model: `verification/dafny/models/standalone/twoReadings.dfy` (35 obligations). `aggregate` votes twice, with every missing answer read as a flag scoring 1 and as clean scoring 0, and lets the outcome stand when the two readings agree. The model proves the documented claim for the built-in aggregators (`any`, `all`, and the score rules with `max`, `mean` or `min`, strict or not):
+
+| Result | Says |
+|---|---|
+| `AgreeingReadingsAreSound` | When the readings agree, every answer the providers could have given (any flag, any score from 0 to 1) gives that vote. |
+| `DisagreeingReadingsAreGenuine` | When they disagree, both outcomes are possible, so `inconclusive` is never over-cautious. |
+| `OneFlagDecidesAny`, `OneCleanDecidesAll` | The documented special cases. |
+| `NonMonotoneVoteBreaksTheRule` | Why a function aggregator must be monotone, as its documentation asks: "exactly one flag" with two missing answers gives "not flagged" from both readings, yet one flag and one clean would flag. |
+
+The proof rests on each built-in vote being monotone. It assumes scores are in [0, 1] (the score rules throw otherwise) and at least one assessment. Mutations: reading a missing flag as scoring 0.9, or a missing clean as scoring 0.5, fail. `tests/screenDecision.test.ts` checks the real `aggregate` the same way: for 300 random sets of answers under 26 aggregators, it fills the missing answers in every way from a grid of flags and scores.
+
 ## What is trusted
 
 A proof is only as good as what it assumes. These are the assumptions:
@@ -72,8 +101,9 @@ Checked so far: `lemma Vacuity() ensures false` does not verify against these fi
 |---|---|
 | `withPermissions`, `withUnattendedPermissions`, `authorizeTool` | Higher-order and `async` glue around the verified decisions. LemmaScript cannot model `await` or returned closures. Covered by tests. |
 | `trust.ts` `actionFor` | LemmaScript cannot yet model a `Record` keyed by a string-literal union. |
-| `screen.ts` | Planned: the screening cascade's decisions, including fail-closed on errors. |
-| `llmJudge.ts`, `modelArmor.ts`, `techniques.ts`, `authoredText.ts` | Model and network calls. Out of model. |
+| `screen.ts` (rest) | Segmenting, calling providers, and building the result record. A provider that throws, or assessments that cannot be aggregated, become `ScreeningError` (`provider_failed`, `invalid_assessment`); tests cover these. The decision is proved (above). |
+| function aggregators | Arbitrary user code. The two-reading rule is sound only for monotone ones (proved above). |
+| `llmJudge.ts`, `modelArmor.ts`, `techniques.ts` segmenting, `authoredText.ts` | Model and network calls. Out of model. |
 
 ## Code changes made for verification
 
@@ -81,6 +111,7 @@ All behaviour-preserving. Tests, typecheck and smoke pass.
 
 - `permissions.ts`: the own-property lookup moved into `ownRule`. `RuleMatch` is a named interface. `PermissionMode` is written as the literal union, with `PERMISSION_MODES` checked against it by `satisfies`. `PermissionRules` is written as an index signature, the same type. `match?.mode === "deny"` became `match !== undefined && match.mode === "deny"`.
 - `unattended.ts`: `capabilityCeiling` takes `PermissionRules`, the same type it took before.
+- `screen.ts`: the decision, the cascade's stop condition, and how passes combine moved into `screenDecision.ts`. Each pass now records whether any assessment matched another content filter. `tests/screenDecision.test.ts` compares `decide` with the old code on every input.
 
 ## Findings
 
@@ -97,3 +128,5 @@ Under `{"calendar.write": "deny", "*": "allow"}`, the third tool resolves to **a
 What is proved: `NamespacedToolCapability` and `HyphenatedToolCapability` give the conditions under which the capability *is* `<server>.write`. `HyphenatedServerIsNotRecovered` and `UnderscoredServerIsNotRecovered` prove the first two rows for every name of their shape. Status: open. A fix needs a choice: carry the capability on the tool where the server is known, or change how tools are named, or constrain server names. The first two change what existing rules match.
 
 **Fixed: `recheckAndAuthorize` ran a blocking approval's tool, and so did its caller.** A blocking approval's caller is waiting to run the tool itself once the approval is approved. `recheckAndAuthorize` did not look at the mode, so answering a blocking approval through it settled it approved, ran the tool there, and released the waiting caller as approved, which ran it again. Now `recheckAndAuthorize` refuses a blocking approval with `NOT_WAITING` (a code that was declared but unused) and leaves it open, to be answered with `answerChoice`. `solenoid-engine` does not use the broker, so this is a hazard for host code. Tested in `tests/approvals.test.ts`; the model's `BeforeTheFixABlockingApprovalRanTwice` shows the two runs.
+
+**Noted, by design: after a flagged first pass, a cascade never looks for a content-filter match.** A cascade stops after a pass that flags or matches another content filter. That never changes whether the text is flagged (`CascadeKeepsTheFlag`). But a content-filter match that only the second pass's windows would have found is never looked for. Where a flag already blocks, nothing changes (`CascadeStopOnFlagKeepsABlock`). Where it does not, it does: on operator or agent text, where a flag only observes, and on tool output, where it quarantines, that match would have blocked (`CascadeStopOnFlagCanSkipAContentBlock`). `tests/screenDecision.test.ts` shows it through `screen`. The cascade is documented as a prompt-injection setup that saves a second pass on flagged text, so this follows from the design. It is recorded because a reader of "a content filter's match blocks whatever the passes say" might expect otherwise.

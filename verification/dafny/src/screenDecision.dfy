@@ -18,7 +18,7 @@ lemma settles_ensures(pass: PassVerdict)
 {
 }
 
-function decide(outcome: PassVerdict, context: DecisionContext): Decision
+function decideScreen(outcome: PassVerdict, context: DecisionContext): Decision
 {
   if ((!(outcome.flagged) && !(outcome.contentBlocked)) && !(outcome.inconclusive)) then
     Decision.allow
@@ -44,15 +44,15 @@ function decide(outcome: PassVerdict, context: DecisionContext): Decision
             Decision.block
 }
 
-lemma decide_ensures(outcome: PassVerdict, context: DecisionContext)
-  ensures (decide(outcome, context).allow? == ((!(outcome.flagged) && !(outcome.contentBlocked)) && !(outcome.inconclusive)))
-  ensures (outcome.contentBlocked ==> decide(outcome, context).block?)
-  ensures (!(outcome.flagged) ==> !(outcome.contentBlocked) ==> outcome.inconclusive ==> context.onInconclusive.error? ==> decide(outcome, context).error?)
-  ensures (!(outcome.flagged) ==> !(outcome.contentBlocked) ==> outcome.inconclusive ==> context.onInconclusive.quarantine? ==> decide(outcome, context).quarantine?)
-  ensures (!(outcome.flagged) ==> !(outcome.contentBlocked) ==> outcome.inconclusive ==> context.onInconclusive.block? ==> decide(outcome, context).block?)
-  ensures (decide(outcome, context).error? ==> (((!(outcome.flagged) && !(outcome.contentBlocked)) && outcome.inconclusive) && context.onInconclusive.error?))
-  ensures (decide(outcome, context).observe? ==> ((outcome.flagged && !(outcome.contentBlocked)) && context.observeOrigin))
-  ensures (outcome.flagged ==> !(outcome.contentBlocked) ==> (decide(outcome, context) == (if context.observeOrigin then Decision.observe else (if (context.toolOutput && !(context.toolOutputBlocks)) then Decision.quarantine else Decision.block))))
+lemma decideScreen_ensures(outcome: PassVerdict, context: DecisionContext)
+  ensures (decideScreen(outcome, context).allow? == ((!(outcome.flagged) && !(outcome.contentBlocked)) && !(outcome.inconclusive)))
+  ensures (outcome.contentBlocked ==> decideScreen(outcome, context).block?)
+  ensures (!(outcome.flagged) ==> !(outcome.contentBlocked) ==> outcome.inconclusive ==> context.onInconclusive.error? ==> decideScreen(outcome, context).error?)
+  ensures (!(outcome.flagged) ==> !(outcome.contentBlocked) ==> outcome.inconclusive ==> context.onInconclusive.quarantine? ==> decideScreen(outcome, context).quarantine?)
+  ensures (!(outcome.flagged) ==> !(outcome.contentBlocked) ==> outcome.inconclusive ==> context.onInconclusive.block? ==> decideScreen(outcome, context).block?)
+  ensures (decideScreen(outcome, context).error? ==> (((!(outcome.flagged) && !(outcome.contentBlocked)) && outcome.inconclusive) && context.onInconclusive.error?))
+  ensures (decideScreen(outcome, context).observe? ==> ((outcome.flagged && !(outcome.contentBlocked)) && context.observeOrigin))
+  ensures (outcome.flagged ==> !(outcome.contentBlocked) ==> (decideScreen(outcome, context) == (if context.observeOrigin then Decision.observe else (if (context.toolOutput && !(context.toolOutputBlocks)) then Decision.quarantine else Decision.block))))
 {
 }
 
@@ -71,6 +71,7 @@ method combinePasses(passes: seq<PassVerdict>) returns (res: PassVerdict)
     invariant (flagged == exists k: int :: (((0 <= k) && (k < i)) && passes[k].flagged))
     invariant (inconclusive == exists k: int :: (((0 <= k) && (k < i)) && passes[k].inconclusive))
     invariant (contentBlocked == exists k: int :: (((0 <= k) && (k < i)) && passes[k].contentBlocked))
+    decreases (|passes| - i)
   {
     var pass := passes[i];
     if pass.flagged {
@@ -117,21 +118,21 @@ ghost function Cascade(first: PassVerdict, second: PassVerdict): seq<PassVerdict
 // nothing was observed.
 lemma AbstentionNeverPasses(passes: seq<PassVerdict>, context: DecisionContext)
   requires Combined(passes).inconclusive
-  ensures decide(Combined(passes), context) in {Decision.error, Decision.quarantine, Decision.block}
+  ensures decideScreen(Combined(passes), context) in {Decision.error, Decision.quarantine, Decision.block}
 {
 }
 
 // allow needs every pass clean, conclusive and free of content-filter matches.
 lemma AllowNeedsEveryPassClean(passes: seq<PassVerdict>, context: DecisionContext)
-  requires decide(Combined(passes), context) == Decision.allow
+  requires decideScreen(Combined(passes), context) == Decision.allow
   ensures forall k :: 0 <= k < |passes| ==> !passes[k].flagged && !passes[k].inconclusive && !passes[k].contentBlocked
 {
 }
 
 // One more pass never turns a refusal into an allow.
 lemma MorePassesNeverAllow(passes: seq<PassVerdict>, extra: PassVerdict, context: DecisionContext)
-  requires decide(Combined(passes), context) != Decision.allow
-  ensures decide(Combined(passes + [extra]), context) != Decision.allow
+  requires decideScreen(Combined(passes), context) != Decision.allow
+  ensures decideScreen(Combined(passes + [extra]), context) != Decision.allow
 {
   var more := passes + [extra];
   assert forall k :: 0 <= k < |passes| ==> more[k] == passes[k];
@@ -150,8 +151,8 @@ lemma CascadeKeepsTheFlag(first: PassVerdict, second: PassVerdict)
 
 lemma CascadeStopOnContentBlockKeepsTheDecision(first: PassVerdict, second: PassVerdict, context: DecisionContext)
   requires first.contentBlocked
-  ensures decide(Combined(Cascade(first, second)), context) == Decision.block
-  ensures decide(Combined([first, second]), context) == Decision.block
+  ensures decideScreen(Combined(Cascade(first, second)), context) == Decision.block
+  ensures decideScreen(Combined([first, second]), context) == Decision.block
 {
   assert [first, second][0] == first;
 }
@@ -161,7 +162,7 @@ lemma CascadeStopOnContentBlockKeepsTheDecision(first: PassVerdict, second: Pass
 lemma CascadeStopOnFlagKeepsABlock(first: PassVerdict, second: PassVerdict, context: DecisionContext)
   requires first.flagged
   requires !context.observeOrigin && !(context.toolOutput && !context.toolOutputBlocks)
-  ensures decide(Combined(Cascade(first, second)), context) == decide(Combined([first, second]), context) == Decision.block
+  ensures decideScreen(Combined(Cascade(first, second)), context) == decideScreen(Combined([first, second]), context) == Decision.block
 {
   assert [first, second][0] == first;
   assert [first][0] == first;
@@ -170,7 +171,7 @@ lemma CascadeStopOnFlagKeepsABlock(first: PassVerdict, second: PassVerdict, cont
 // An inconclusive first pass settles nothing: a clean second pass still does not allow.
 lemma InconclusiveFirstPassIsNotClearedBySecond(first: PassVerdict, second: PassVerdict, context: DecisionContext)
   requires first.inconclusive && !first.flagged && !first.contentBlocked
-  ensures decide(Combined(Cascade(first, second)), context) != Decision.allow
+  ensures decideScreen(Combined(Cascade(first, second)), context) != Decision.allow
 {
   assert Cascade(first, second)[0] == first;
 }
@@ -183,8 +184,8 @@ lemma CascadeStopOnFlagCanSkipAContentBlock()
   ensures var first := PassVerdict(true, false, false);
           var second := PassVerdict(false, false, true);
           var ctx := DecisionContext(true, false, false, InconclusivePolicy.error);
-          decide(Combined(Cascade(first, second)), ctx) == Decision.observe &&
-          decide(Combined([first, second]), ctx) == Decision.block
+          decideScreen(Combined(Cascade(first, second)), ctx) == Decision.observe &&
+          decideScreen(Combined([first, second]), ctx) == Decision.block
 {
   var first := PassVerdict(true, false, false);
   var second := PassVerdict(false, false, true);

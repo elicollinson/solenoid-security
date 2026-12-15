@@ -35,4 +35,4 @@ export declare function settles(pass: PassVerdict): boolean;
 /** The passes that ran, OR-ed. Inconclusive only when nothing flagged. */
 export declare function combinePasses(passes: PassVerdict[]): PassVerdict;
 /** The decision for a combined outcome. */
-export declare function decide(outcome: PassVerdict, context: DecisionContext): Decision;
+export declare function decideScreen(outcome: PassVerdict, context: DecisionContext): Decision;

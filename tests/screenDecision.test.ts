@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createSecurity, type ScreeningAssessment, type SegmentAssessment, type TextScreeningProvider } from "../src/index.js";
-import { combinePasses, decide, settles, type DecisionContext, type InconclusivePolicy, type PassVerdict } from "../src/screenDecision.js";
+import { combinePasses, decideScreen, settles, type DecisionContext, type InconclusivePolicy, type PassVerdict } from "../src/screenDecision.js";
 import { aggregate, type ScreeningAggregator } from "../src/techniques.js";
 
-// The decision `screen` made before it was moved into src/screenDecision.ts,
+// The decision `screen` made before it moved into src/screenDecision.ts,
 // copied unchanged apart from returning "error" where it threw.
 function before(flagged: boolean, hasContentBlock: boolean, inconclusive: boolean, observe: boolean, toolOutput: boolean, toolOutputBlocks: boolean, onInconclusive: InconclusivePolicy) {
   const blocked = flagged || hasContentBlock;
@@ -18,7 +18,7 @@ function before(flagged: boolean, hasContentBlock: boolean, inconclusive: boolea
 const bools = [false, true];
 const policies: InconclusivePolicy[] = ["error", "quarantine", "block"];
 
-describe("decide", () => {
+describe("decideScreen", () => {
   test("decides exactly as screen did, for every outcome and setting", () => {
     let cases = 0;
     for (const flagged of bools) for (const contentBlocked of bools) for (const rawInconclusive of bools)
@@ -26,7 +26,7 @@ describe("decide", () => {
         // combinePasses never reports a flagged outcome as inconclusive.
         const inconclusive = !flagged && rawInconclusive;
         const context: DecisionContext = { observeOrigin, toolOutput, toolOutputBlocks, onInconclusive };
-        expect(decide({ flagged, inconclusive, contentBlocked }, context))
+        expect(decideScreen({ flagged, inconclusive, contentBlocked }, context))
           .toBe(before(flagged, contentBlocked, inconclusive, observeOrigin, toolOutput, toolOutputBlocks, onInconclusive));
         cases++;
       }

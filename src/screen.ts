@@ -1,6 +1,6 @@
 import { AuthoredTextRegistry } from "./authoredText.js";
 import { aggregate, isInconclusive, segmentText, validateAggregator, validateTechnique, type AggregateVerdict, type ScreeningAggregator, type ScreeningTechnique, type SegmentAssessment, type SingleStageTechnique } from "./techniques.js";
-import { combinePasses, decide, settles, type PassVerdict } from "./screenDecision.js";
+import { combinePasses, decideScreen, settles, type PassVerdict } from "./screenDecision.js";
 import { actionFor, type TextOrigin } from "./trust.js";
 
 export type ScreeningBoundary = "input" | "tool_output" | "model_output" | "reviewer_output";
@@ -275,8 +275,8 @@ export function createSecurity(options: SecurityOptions) {
       // abstained: no missing answer could have cleared it. Only an outcome that
       // genuinely hinges on the missing answers reaches the inconclusive branch,
       // and that branch never returns `allow` — the same rule as a failed scan.
-      // `decide` is proved; see VERIFICATION.md.
-      const decision = decide(outcome, {
+      // `decideScreen` is proved; see VERIFICATION.md.
+      const decision = decideScreen(outcome, {
         observeOrigin: actionFor(origin) === "observe",
         toolOutput: boundary === "tool_output",
         toolOutputBlocks: options.onToolOutputInjection === "block",

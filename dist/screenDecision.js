@@ -27,6 +27,7 @@ export function combinePasses(passes) {
     let contentBlocked = false;
     for (let i = 0; i < passes.length; i++) {
         //@ invariant 0 <= i && i <= passes.length
+        //@ decreases passes.length - i
         //@ invariant flagged === exists(k, 0 <= k && k < i && passes[k].flagged)
         //@ invariant inconclusive === exists(k, 0 <= k && k < i && passes[k].inconclusive)
         //@ invariant contentBlocked === exists(k, 0 <= k && k < i && passes[k].contentBlocked)
@@ -41,7 +42,7 @@ export function combinePasses(passes) {
     return { flagged, inconclusive: !flagged && inconclusive, contentBlocked };
 }
 /** The decision for a combined outcome. */
-export function decide(outcome, context) {
+export function decideScreen(outcome, context) {
     //@ verify
     //@ ensures (\result === "allow") === (!outcome.flagged && !outcome.contentBlocked && !outcome.inconclusive)
     //@ ensures outcome.contentBlocked ==> \result === "block"

@@ -22,3 +22,4 @@ supabase/.temp/
 .lemmascript/
 *.dfy.base
 *.dfy.merged
+verification/lean/.lake/

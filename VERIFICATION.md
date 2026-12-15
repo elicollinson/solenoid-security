@@ -71,9 +71,14 @@ All behaviour-preserving. Tests, typecheck and smoke pass.
 
 ## Findings
 
-**A capability-level deny does not cover every tool of an MCP server.** `solenoid-engine` names MCP tools `<server>_<tool>`, but keeps a tool name as it is when it already starts with `<server>-` or `<server>_` (`mcpToolName`). `capabilityFor` cuts at the first `_`, else the first `-`. So:
+**A capability-level deny does not cover every tool of an MCP server.** `solenoid-engine` names MCP tools `<server>_<tool>`, but keeps a tool name as it is when it already starts with `<server>_` or `<server>-` (`mcpToolName`, verified there). `capabilityFor` cuts at the first `_`, else the first `-`. So a tool's capability is not always `<server>.write`:
 
-- server `my_server`: tool `x` is named `my_server_x`, capability `my.write`;
-- server `google-calendar`: tool `google-calendar-delete` keeps its name, capability `google.write`.
+| Server | Tool as the server names it | Engine name | Capability |
+|---|---|---|---|
+| `my_server` | `x` | `my_server_x` | `my.write` |
+| `google-calendar` | `google-calendar-delete` | `google-calendar-delete` | `google.write` |
+| `calendar` | `calendar-delete_event` | `calendar-delete_event` | `calendar-delete.write` |
 
-A person's `{"google-calendar.write": "deny"}` then resolves to `ask` for that tool, or to `allow` under a `*: allow` rule. The two counterexample lemmas prove this shape for every name of it. A rule keyed by the exact tool name is not affected. Status: open. The fix needs a choice between changing tool names, constraining server names, or carrying the capability on the tool.
+Under `{"calendar.write": "deny", "*": "allow"}`, the third tool resolves to **allow** (checked at runtime). The server chooses its own tool names, so a server can step outside a deny written for its capability without any help. Rules keyed by the exact tool name, and grants in unattended runs (which refuse an undeclared capability), are not affected: there the mismatch refuses rather than allows.
+
+What is proved: `NamespacedToolCapability` and `HyphenatedToolCapability` give the conditions under which the capability *is* `<server>.write`. `HyphenatedServerIsNotRecovered` and `UnderscoredServerIsNotRecovered` prove the first two rows for every name of their shape. Status: open. A fix needs a choice: carry the capability on the tool where the server is known, or change how tools are named, or constrain server names. The first two change what existing rules match.

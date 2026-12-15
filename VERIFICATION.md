@@ -41,6 +41,20 @@ Proofs: `verification/dafny/src/unattended.dfy`, 6 obligations. The contracts ar
 - `capabilityCeiling` keeps exactly the grants for declared capabilities, unchanged. A grant can never widen what was declared.
 - `decideUnattendedWrite` allows a write only when its capability is declared **and** the grant is `allow`. An undeclared write is refused as `undeclared` whatever the grant. Declared and denied is refused as `denied`. Declared with no answer goes to `ask`.
 
+### `src/approvals.ts`: one approval's lifecycle
+
+Model: `verification/dafny/models/standalone/approvalBroker.dfy` (11 obligations). The broker is async, so this is a **model**, transcribed by hand. Each operation on an approval runs under its lock, and `ApprovalStore.settle` is atomic and refuses a record that is no longer open, so each is one atomic step. A tool runs in one of two places: in `recheckAndAuthorize` (deferred approvals), or in a blocking ask's caller once it is released as approved.
+
+| Result | Says |
+|---|---|
+| `AtMostOnce` | Whatever sequence of answers, rechecks, timeouts and aborts an approval sees, its tool runs at most once in all, and only once the approval is approved. |
+| `SettledIsFinal` | An approval that has left `open` keeps its outcome. |
+| `DeclinedNeverRuns` | A declining answer, or a refusal at recheck, means the tool never runs. |
+| invariant | The broker runs a tool only for a deferred approval, after the live permission (not `deny`), the stored arguments' digest, the tool's presence and its arguments' validity have all been checked. A caller waits only on a blocking approval and is released with its outcome. |
+| `BeforeTheFixABlockingApprovalRanTwice` | The finding below. |
+
+Mutations: dropping the new mode check, or letting a settled approval be answered again, each fail. Not modelled: choice ids (`findByChoiceId` is taken to return the approval a choice was minted for, as `InMemoryApprovalStore` does) and the digest function.
+
 ## What is trusted
 
 A proof is only as good as what it assumes. These are the assumptions:
@@ -58,7 +72,6 @@ Checked so far: `lemma Vacuity() ensures false` does not verify against these fi
 |---|---|
 | `withPermissions`, `withUnattendedPermissions`, `authorizeTool` | Higher-order and `async` glue around the verified decisions. LemmaScript cannot model `await` or returned closures. Covered by tests. |
 | `trust.ts` `actionFor` | LemmaScript cannot yet model a `Record` keyed by a string-literal union. |
-| `approvals.ts` (`ApprovalBroker`) | Planned: approval lifecycle (settle once, choice IDs bound to tool and argument digest, re-check before a write). |
 | `screen.ts` | Planned: the screening cascade's decisions, including fail-closed on errors. |
 | `llmJudge.ts`, `modelArmor.ts`, `techniques.ts`, `authoredText.ts` | Model and network calls. Out of model. |
 
@@ -82,3 +95,5 @@ All behaviour-preserving. Tests, typecheck and smoke pass.
 Under `{"calendar.write": "deny", "*": "allow"}`, the third tool resolves to **allow** (checked at runtime). The server chooses its own tool names, so a server can step outside a deny written for its capability without any help. Rules keyed by the exact tool name, and grants in unattended runs (which refuse an undeclared capability), are not affected: there the mismatch refuses rather than allows.
 
 What is proved: `NamespacedToolCapability` and `HyphenatedToolCapability` give the conditions under which the capability *is* `<server>.write`. `HyphenatedServerIsNotRecovered` and `UnderscoredServerIsNotRecovered` prove the first two rows for every name of their shape. Status: open. A fix needs a choice: carry the capability on the tool where the server is known, or change how tools are named, or constrain server names. The first two change what existing rules match.
+
+**Fixed: `recheckAndAuthorize` ran a blocking approval's tool, and so did its caller.** A blocking approval's caller is waiting to run the tool itself once the approval is approved. `recheckAndAuthorize` did not look at the mode, so answering a blocking approval through it settled it approved, ran the tool there, and released the waiting caller as approved, which ran it again. Now `recheckAndAuthorize` refuses a blocking approval with `NOT_WAITING` (a code that was declared but unused) and leaves it open, to be answered with `answerChoice`. `solenoid-engine` does not use the broker, so this is a hazard for host code. Tested in `tests/approvals.test.ts`; the model's `BeforeTheFixABlockingApprovalRanTwice` shows the two runs.

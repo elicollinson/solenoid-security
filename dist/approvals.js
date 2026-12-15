@@ -432,6 +432,11 @@ export class ApprovalBroker {
             if (latest.status !== "open") {
                 throw new AlreadySettledError(latest.id, latest.status);
             }
+            // A blocking approval's caller is waiting to run the tool itself once it
+            // is approved: running it here too would make the change twice.
+            if (latest.mode !== "deferred") {
+                throw new ApprovalError("NOT_WAITING", `Approval ${latest.id} is blocking: answer it with answerChoice, and its caller runs the tool`);
+            }
             const settleAt = input.now ?? this.now();
             if (!found.choice.approves) {
                 const settled = await this.store.settle({

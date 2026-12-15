@@ -16,3 +16,9 @@ supabase/.temp/
 # Raw Codex thread extracts (may quote private eval inputs)
 .handoff/codex-transcript.md
 .handoff/last24h.md
+
+# LemmaScript
+.cache/
+.lemmascript/
+*.dfy.base
+*.dfy.merged

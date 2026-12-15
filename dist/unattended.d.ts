@@ -12,7 +12,7 @@
  * A grant never widens what a skill declared (the ceiling), and a skill never
  * grants itself anything. Reads are never gated.
  */
-import { type PermissionMode } from "./permissions.js";
+import { type PermissionMode, type PermissionRules } from "./permissions.js";
 import type { ToolRequest, ToolVerdict } from "./toolGate.js";
 /** Why a write was refused without anybody being asked. */
 export type UnattendedRefusal = "undeclared" | "denied";
@@ -32,7 +32,7 @@ export type UnattendedDecision = {
  * The person's standing answers for one run, limited to what the skill
  * declared: a grant for a capability the skill did not declare is dropped.
  */
-export declare function capabilityCeiling(declared: readonly string[], grants: Readonly<Record<string, PermissionMode>>): Record<string, PermissionMode>;
+export declare function capabilityCeiling(declared: readonly string[], grants: PermissionRules): Record<string, PermissionMode>;
 /**
  * Read the table for one write. `grant` is the person's standing answer for
  * the capability, or undefined (or `ask`) when they have not given one.

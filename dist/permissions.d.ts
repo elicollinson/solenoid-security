@@ -1,7 +1,9 @@
 import type { ToolRequest, ToolVerdict } from "./toolGate.js";
+export type PermissionMode = "allow" | "ask" | "deny";
 export declare const PERMISSION_MODES: readonly ["allow", "ask", "deny"];
-export type PermissionMode = (typeof PERMISSION_MODES)[number];
-export type PermissionRules = Readonly<Record<string, PermissionMode>>;
+export type PermissionRules = {
+    readonly [key: string]: PermissionMode;
+};
 export type PermissionScope = "agent" | "workflow" | "person" | "global" | "default";
 export declare const DEFAULT_PERMISSION_MODE: PermissionMode;
 export interface ResolvedPermission {

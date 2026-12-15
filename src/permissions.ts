@@ -1,14 +1,16 @@
 import type { ToolRequest, ToolVerdict } from "./toolGate.js";
 
-export const PERMISSION_MODES = ["allow", "ask", "deny"] as const;
-export type PermissionMode = (typeof PERMISSION_MODES)[number];
-export type PermissionRules = Readonly<Record<string, PermissionMode>>;
+export type PermissionMode = "allow" | "ask" | "deny";
+//@ skip
+export const PERMISSION_MODES = ["allow", "ask", "deny"] as const satisfies readonly PermissionMode[];
+//@ type Record<string, PermissionMode>
+export type PermissionRules = { readonly [key: string]: PermissionMode };
 export type PermissionScope = "agent" | "workflow" | "person" | "global" | "default";
 
 export const DEFAULT_PERMISSION_MODE: PermissionMode = "ask";
 
 export interface ResolvedPermission {
-  mode: PermissionMode;
+  mode: PermissionMode; //@ type PermissionMode
   scope: PermissionScope;
   /** The rule key that matched (`tool`, `capability`, or `*`), or null when default applied. */
   matchedKey: string | null;
@@ -40,18 +42,33 @@ export interface WithPermissionsOptions {
   formatDenied?: (request: ToolRequest, capability: string) => string;
 }
 
+/**
+ * The rule `rules` holds under `key` itself. A key an object only inherits
+ * (`constructor`, `toString`) is not a rule.
+ */
+//@ extern
+function ownRule(rules: PermissionRules, key: string): PermissionMode | undefined {
+  //@ ensures (key in rules) ==> \result === rules[key]
+  //@ ensures !(key in rules) ==> \result === undefined
+  return Object.hasOwn(rules, key) ? rules[key] : undefined;
+}
+
+interface RuleMatch {
+  mode: PermissionMode; //@ type PermissionMode
+  matchedKey: string;
+}
+
 function matchRule(
   rules: PermissionRules | undefined,
   tool: string,
   capability: string,
-): { mode: PermissionMode; matchedKey: string } | undefined {
+): RuleMatch | undefined {
+  //@ verify
   if (!rules) return undefined;
   for (const key of [tool, capability, "*"]) {
-    if (Object.hasOwn(rules, key)) {
-      const mode = rules[key];
-      if (mode !== undefined) {
-        return { mode, matchedKey: key };
-      }
+    const mode = ownRule(rules, key);
+    if (mode !== undefined) {
+      return { mode, matchedKey: key };
     }
   }
   return undefined;
@@ -66,6 +83,7 @@ function matchRule(
  * - `standalone` -> `standalone.write`
  */
 export function capabilityFor(tool: string): string {
+  //@ verify
   const underscore = tool.indexOf("_");
   if (underscore > 0) return `${tool.slice(0, underscore)}.write`;
   const hyphen = tool.indexOf("-");
@@ -84,6 +102,7 @@ export function resolvePermission(
   agent: PermissionRules,
   tool: string,
 ): PermissionMode {
+  //@ verify
   const capability = capabilityFor(tool);
   const personMatch = matchRule(person, tool, capability);
   const agentMatch = matchRule(agent, tool, capability);
@@ -102,6 +121,7 @@ export function resolvePermission(
  * - fallback is `DEFAULT_PERMISSION_MODE` (`ask`) with scope `default`
  */
 export function resolveScopedPermission(input: ScopedPermissionInput): ResolvedPermission {
+  //@ verify
   const capability = capabilityFor(input.tool);
   if (input.readOnly) {
     return {
@@ -124,7 +144,7 @@ export function resolveScopedPermission(input: ScopedPermissionInput): ResolvedP
     ["global", globalMatch],
   ];
   for (const [scope, match] of denyOrder) {
-    if (match?.mode === "deny") {
+    if (match !== undefined && match.mode === "deny") {
       return { mode: "deny", scope, matchedKey: match.matchedKey, capability };
     }
   }

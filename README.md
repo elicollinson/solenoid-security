@@ -153,6 +153,8 @@ The library's chunking techniques run on the same code as the eval input strateg
 5. **[`supabase/migrations/`](supabase/migrations) and [`evals/db/`](evals/db/README.md):** a private Postgres store
    for all runs, including per-response reasoning text, behavior assessments (did the model follow the injection?)
    and prompt lineage.
+6. **[`VERIFICATION.md`](VERIFICATION.md):** what is formally proved about the permission rules (Dafny, via
+   LemmaScript), what the proofs trust, and what is not verified.
 
 ## Reproduce
 

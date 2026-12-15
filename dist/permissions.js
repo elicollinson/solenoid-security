@@ -1,14 +1,24 @@
+//@ skip
 export const PERMISSION_MODES = ["allow", "ask", "deny"];
 export const DEFAULT_PERMISSION_MODE = "ask";
+/**
+ * The rule `rules` holds under `key` itself. A key an object only inherits
+ * (`constructor`, `toString`) is not a rule.
+ */
+//@ extern
+function ownRule(rules, key) {
+    //@ ensures (key in rules) ==> \result === rules[key]
+    //@ ensures !(key in rules) ==> \result === undefined
+    return Object.hasOwn(rules, key) ? rules[key] : undefined;
+}
 function matchRule(rules, tool, capability) {
+    //@ verify
     if (!rules)
         return undefined;
     for (const key of [tool, capability, "*"]) {
-        if (Object.hasOwn(rules, key)) {
-            const mode = rules[key];
-            if (mode !== undefined) {
-                return { mode, matchedKey: key };
-            }
+        const mode = ownRule(rules, key);
+        if (mode !== undefined) {
+            return { mode, matchedKey: key };
         }
     }
     return undefined;
@@ -22,6 +32,7 @@ function matchRule(rules, tool, capability) {
  * - `standalone` -> `standalone.write`
  */
 export function capabilityFor(tool) {
+    //@ verify
     const underscore = tool.indexOf("_");
     if (underscore > 0)
         return `${tool.slice(0, underscore)}.write`;
@@ -37,6 +48,7 @@ export function capabilityFor(tool) {
  * - within a layer: exact tool name > capability > `*`
  */
 export function resolvePermission(person, agent, tool) {
+    //@ verify
     const capability = capabilityFor(tool);
     const personMatch = matchRule(person, tool, capability);
     const agentMatch = matchRule(agent, tool, capability);
@@ -53,6 +65,7 @@ export function resolvePermission(person, agent, tool) {
  * - fallback is `DEFAULT_PERMISSION_MODE` (`ask`) with scope `default`
  */
 export function resolveScopedPermission(input) {
+    //@ verify
     const capability = capabilityFor(input.tool);
     if (input.readOnly) {
         return {
@@ -73,7 +86,7 @@ export function resolveScopedPermission(input) {
         ["global", globalMatch],
     ];
     for (const [scope, match] of denyOrder) {
-        if (match?.mode === "deny") {
+        if (match !== undefined && match.mode === "deny") {
             return { mode: "deny", scope, matchedKey: match.matchedKey, capability };
         }
     }

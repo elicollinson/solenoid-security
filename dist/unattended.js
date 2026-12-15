@@ -18,6 +18,10 @@ import { capabilityFor } from "./permissions.js";
  * declared: a grant for a capability the skill did not declare is dropped.
  */
 export function capabilityCeiling(declared, grants) {
+    //@ verify
+    //@ contract Keeps exactly the grants for declared capabilities, unchanged; a grant can never widen what was declared.
+    //@ ensures forall(c, c in \result ==> declared.includes(c) && c in grants && \result[c] === grants[c])
+    //@ ensures forall(c, (c in grants && declared.includes(c)) ==> c in \result)
     const allowed = new Set(declared);
     const limited = {};
     for (const [capability, mode] of Object.entries(grants)) {
@@ -31,6 +35,13 @@ export function capabilityCeiling(declared, grants) {
  * the capability, or undefined (or `ask`) when they have not given one.
  */
 export function decideUnattendedWrite(tool, declared, grant) {
+    //@ verify
+    //@ contract A write runs only when the skill declared its capability and the person granted allow; undeclared is refused whatever the grant.
+    //@ ensures \result.capability === capabilityFor(tool)
+    //@ ensures \result.outcome === "allow" ==> declared.includes(capabilityFor(tool)) && grant === "allow"
+    //@ ensures !declared.includes(capabilityFor(tool)) ==> \result.outcome === "refuse" && \result.reason === "undeclared"
+    //@ ensures (declared.includes(capabilityFor(tool)) && grant === "deny") ==> \result.outcome === "refuse" && \result.reason === "denied"
+    //@ ensures (declared.includes(capabilityFor(tool)) && grant !== "allow" && grant !== "deny") ==> \result.outcome === "ask"
     const capability = capabilityFor(tool);
     if (!declared.includes(capability))
         return { outcome: "refuse", capability, reason: "undeclared" };

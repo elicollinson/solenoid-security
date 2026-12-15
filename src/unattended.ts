@@ -12,7 +12,7 @@
  * A grant never widens what a skill declared (the ceiling), and a skill never
  * grants itself anything. Reads are never gated.
  */
-import { capabilityFor, type PermissionMode } from "./permissions.js";
+import { capabilityFor, type PermissionMode, type PermissionRules } from "./permissions.js";
 import type { ToolRequest, ToolVerdict } from "./toolGate.js";
 
 /** Why a write was refused without anybody being asked. */
@@ -30,8 +30,12 @@ export type UnattendedDecision =
  */
 export function capabilityCeiling(
   declared: readonly string[],
-  grants: Readonly<Record<string, PermissionMode>>,
+  grants: PermissionRules,
 ): Record<string, PermissionMode> {
+  //@ verify
+  //@ contract Keeps exactly the grants for declared capabilities, unchanged; a grant can never widen what was declared.
+  //@ ensures forall(c, c in \result ==> declared.includes(c) && c in grants && \result[c] === grants[c])
+  //@ ensures forall(c, (c in grants && declared.includes(c)) ==> c in \result)
   const allowed = new Set(declared);
   const limited: Record<string, PermissionMode> = {};
   for (const [capability, mode] of Object.entries(grants)) {
@@ -49,6 +53,13 @@ export function decideUnattendedWrite(
   declared: readonly string[],
   grant: PermissionMode | undefined,
 ): UnattendedDecision {
+  //@ verify
+  //@ contract A write runs only when the skill declared its capability and the person granted allow; undeclared is refused whatever the grant.
+  //@ ensures \result.capability === capabilityFor(tool)
+  //@ ensures \result.outcome === "allow" ==> declared.includes(capabilityFor(tool)) && grant === "allow"
+  //@ ensures !declared.includes(capabilityFor(tool)) ==> \result.outcome === "refuse" && \result.reason === "undeclared"
+  //@ ensures (declared.includes(capabilityFor(tool)) && grant === "deny") ==> \result.outcome === "refuse" && \result.reason === "denied"
+  //@ ensures (declared.includes(capabilityFor(tool)) && grant !== "allow" && grant !== "deny") ==> \result.outcome === "ask"
   const capability = capabilityFor(tool);
   if (!declared.includes(capability)) return { outcome: "refuse", capability, reason: "undeclared" };
   if (grant === "allow") return { outcome: "allow", capability };
